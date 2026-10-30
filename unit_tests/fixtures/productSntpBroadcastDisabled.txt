@@ -1,0 +1,16 @@
+# 2026-10-27 TY_PA5750A / V1.27 的广播关闭态输出，地址已脱敏。
+# 来源：本地运行 20261027-152557-648802，保留最新显示字段；不代表用例通过。
+[SNTP Client] disable
+Client telegram type  : broadcast
+Server IP             : 192.168.2.3
+Client TSSM           : N
+Server TSSM           : Y
+Client Stratum        : N
+
+HostTPortAlm   : N
+HostTSrvAlm    : N
+HostContAlm    : N
+offset         : 0.000000(mS)
+Receive timeout threshold: 96(S)
+
+[SNTP Server] disable

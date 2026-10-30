@@ -1,0 +1,14 @@
+# 根据产品字段构造的脱敏格式样例，不是实机通过记录。
+[SNTP Client] disable
+Client telegram type  : unicast
+Unicast Poll Interval : 60(S)
+Server IP             : 192.168.2.3
+Client TSSM           : N
+Server TSSM           : Y
+Client Stratum        : N
+HostTPortAlm   : N
+HostTSrvAlm    : N
+HostContAlm    : N
+offset         : 0.000000(mS)
+delta          : 0.000000(mS)
+[SNTP Server] disable

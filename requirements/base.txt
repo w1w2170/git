@@ -1,0 +1,4 @@
+# coding: utf-8
+# 已完成基础运行验证的版本组合。
+robotframework==7.5
+pyserial==3.5

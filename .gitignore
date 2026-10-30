@@ -1,0 +1,25 @@
+# Python 运行文件与本地环境
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+
+# 本地 Agents 文档
+/AGENTS.md
+
+# 排除个人现场配置
+config/*
+!config/consoleCredentials.json
+!config/lab_example.py
+
+# 实际执行结果；经整理的共享示例单独放在 examples/reports 中
+results/
+captures/
+output.xml
+log.html
+report.html
+
+# 共享示例报告提交前应人工检查并移除凭据和个人现场信息。
+!examples/reports/**/output.xml
+!examples/reports/**/log.html
+!examples/reports/**/report.html

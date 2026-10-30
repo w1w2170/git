@@ -1,0 +1,14 @@
+# 脱敏格式样例，覆盖两种 ifconfig 显示和非默认掩码，不是实机通过记录。
+eth1      Link encap:Ethernet  HWaddr 00:00:5e:00:53:01
+          inet addr:192.0.2.65  Bcast:192.0.2.127  Mask:255.255.255.192
+          inet6 addr: fe80::1/64 Scope:Link
+          UP BROADCAST RUNNING MULTICAST  MTU:1500
+
+macvlan1: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 198.51.100.129  netmask 255.255.255.128  broadcast 198.51.100.255
+
+macvlan2  Link encap:Ethernet  HWaddr 00:00:5e:00:53:02
+          inet addr:203.0.113.33  Bcast:203.0.113.63  Mask:255.255.255.224
+
+lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536
+        inet 127.0.0.1  netmask 255.0.0.0
