@@ -71,7 +71,7 @@ SNTP 状态等待超时以独立异常保留最后状态和证据位置；停止
 | `console.txt` | 共用执行器 | 调用 Robot 前创建，保存控制台日志 |
 | `report.html`、`log.html`、`output.xml` | Robot | 输出阶段生成统计、关键字细节和机器可读结果 |
 | `deviceVersion.txt` | 当前由 SNTP 硬件上下文生成 | 读取设备版本后保存原始输出 |
-| `serial.jsonl` | 当前由 SNTP 记录器接收共用串口事件 | 脱敏命令、响应及耗时；失败时记录已收响应、`completed=false` 和异常类型，不记录登录过程 |
+| `serial.jsonl` | 当前由 SNTP 记录器接收共用串口事件 | 脱敏命令、响应及耗时；失败时记录已收响应、`completed=false` 和异常类型；错误响应附 `prompt_recovery` 恢复状态，不记录登录过程 |
 | `sntp.jsonl` | SNTP 记录器 | SNTP 准备与执行期间记录配置、报文、观察和恢复事件 |
 | `specialties/sntp/caseResults.json` | SNTP 场景入口 | 已执行数据集收尾时更新业务结果、最终结果、原因和清理错误；其他专项使用各自目录 |
 

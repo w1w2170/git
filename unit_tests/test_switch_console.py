@@ -224,11 +224,13 @@ class ConsoleEditingTests(unittest.TestCase):
                                 "ROOT(config)*#"
                             )
                             self.edit_line.clear()
+                        elif not command_text:
+                            response_text = "\r\nROOT(config)*#"
                         else:
                             response_text = command_text + (
                                 "\n"
                                 "Syntax error: Illegal parameter\n"
-                                "ROOT(config)*#"
+                                "ROOT(config)*# " + command_text + "\x07"
                             )
                         self.pending_bytes.extend(
                             response_text.encode("ascii")

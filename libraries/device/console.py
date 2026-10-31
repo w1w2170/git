@@ -55,6 +55,19 @@ def parse_prompt(line_text):
     )
 
 
+def _error_prompt(line_text, command_text):
+    """仅移除本次命令的完整编辑行，不放宽普通提示符的格式。"""
+    line_text = line_text.rstrip(" \t\x07")
+    parsed_prompt = parse_prompt(line_text)
+    if parsed_prompt:
+        return parsed_prompt
+    if command_text and line_text.endswith(command_text):
+        prefix = line_text[: -len(command_text)]
+        if prefix.endswith((" ", "\t")):
+            return parse_prompt(prefix)
+    return None
+
+
 class SwitchConsole:
     def __init__(self, serial_port, timeout_seconds=5, recorder=None):
         self.serial_port = serial_port
@@ -67,19 +80,54 @@ class SwitchConsole:
         self.console_lock = threading.RLock()
         self.credentials = read_credentials()
         self.partial_output = ""
+        self.prompt_recovery = None
+        self.prompt_recovery_failed = False
 
-    def _receive(self, deadline, allow_login=False):
+    def _read_output(self, received_bytes):
+        received_bytes.extend(
+            self.connection.read(self.connection.in_waiting or 1)
+        )
+        self.partial_output = clean_console_text(
+            received_bytes.decode(self.encoding, errors="replace")
+        )
+        return self.partial_output
+
+    def _restore_error_prompt(self, deadline, received_bytes):
+        """空行恢复复用原截止时间，迟到回显继续归属当前命令。"""
+        recovery_start = len(received_bytes)
+        self.prompt_recovery = "started"
+        try:
+            if time.monotonic() < deadline:
+                self.connection.write(b"\x15\r")
+            while time.monotonic() < deadline:
+                output_text = self._read_output(received_bytes)
+                recovery_text = clean_console_text(
+                    received_bytes[recovery_start:].decode(
+                        self.encoding, errors="replace"
+                    )
+                )
+                # 旧提示符后的编辑行可能迟到，须等待空行产生的新换行。
+                if "\n" not in recovery_text:
+                    continue
+                last_line = recovery_text.rsplit("\n", 1)[-1]
+                parsed_prompt = parse_prompt(last_line)
+                if parsed_prompt and parsed_prompt == self.current_prompt:
+                    self.current_prompt = parsed_prompt
+                    self.prompt_recovery = "passed"
+                    return output_text
+            raise CommunicationError("设备拒绝命令后恢复空输入行超时。")
+        finally:
+            if self.prompt_recovery != "passed":
+                self.prompt_recovery = "failed"
+                self.prompt_recovery_failed = True
+
+    def _receive(self, deadline, allow_login=False, command_text=None):
         self.partial_output = ""
         received_bytes = bytearray()
         last_page_count = 0
+        error_seen = False
         while time.monotonic() < deadline:
-            received_bytes.extend(
-                self.connection.read(self.connection.in_waiting or 1)
-            )
-            output_text = clean_console_text(
-                received_bytes.decode(self.encoding, errors="replace")
-            )
-            self.partial_output = output_text
+            output_text = self._read_output(received_bytes)
             page_count = len(re.findall(r"--\s*[Mm]ore\s*--", output_text))
             if page_count > last_page_count:
                 self.connection.write(b" ")
@@ -89,16 +137,34 @@ class SwitchConsole:
             ):
                 return output_text
             last_line = output_text.rstrip().split("\n")[-1]
+            # 只检查已换行的完整行，避免将 InvalidSmacPktRx 的分批前缀
+            # Invalid 锁存为设备错误。
+            complete_lines = output_text.rpartition("\n")[0]
+            error_seen = error_seen or (
+                command_text is not None
+                and bool(ERROR_EXPRESSION.search(complete_lines))
+            )
+            if error_seen:
+                parsed_prompt = _error_prompt(last_line, command_text)
+                if parsed_prompt and parsed_prompt == self.current_prompt:
+                    return self._restore_error_prompt(deadline, received_bytes)
+                continue
             parsed_prompt = parse_prompt(last_line)
             if parsed_prompt:
                 self.current_prompt = parsed_prompt
                 return output_text
+        if error_seen:
+            self.prompt_recovery = "failed"
+            self.prompt_recovery_failed = True
+            raise CommunicationError("设备拒绝命令后未收到匹配的提示符。")
         raise TimeoutError("等待串口响应和提示符超时。")
 
     def open(self):
         self.connection = serial.Serial(
             self.serial_port, self.baud_rate, timeout=0.03, write_timeout=2
         )
+        self.prompt_recovery = None
+        self.prompt_recovery_failed = False
         try:
             self.connection.write(b"\x15\r")
             output_text = self._receive(
@@ -139,8 +205,13 @@ class SwitchConsole:
         ):
             raise ValueError("禁止在执行视图发送 exit，以免退出会话。")
         with self.console_lock:
+            if self.prompt_recovery_failed:
+                raise CommunicationError(
+                    "串口提示符恢复失败，禁止继续发送命令。"
+                )
             started_at = time.monotonic()
             self.partial_output = ""
+            self.prompt_recovery = None
             output_text = ""
             command_error = None
             try:
@@ -149,7 +220,8 @@ class SwitchConsole:
                     b"\x15" + command_text.encode(self.encoding) + b"\r"
                 )
                 output_text = self._receive(
-                    started_at + (timeout_seconds or self.timeout_seconds)
+                    started_at + (timeout_seconds or self.timeout_seconds),
+                    command_text=command_text,
                 )
                 if not expect_error and ERROR_EXPRESSION.search(output_text):
                     raise DeviceCommandError(
@@ -177,6 +249,11 @@ class SwitchConsole:
                                 type(command_error).__name__
                                 if command_error
                                 else None
+                            ),
+                            **(
+                                dict(prompt_recovery=self.prompt_recovery)
+                                if self.prompt_recovery is not None
+                                else {}
                             ),
                         )
                     )
