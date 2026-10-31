@@ -1,4 +1,4 @@
-"""最新显示格式、隐藏周期恢复及广播修改未生效的回归检查。"""
+"""新旧显示格式、隐藏周期恢复及广播修改未生效的回归检查。"""
 
 import tempfile
 import unittest
@@ -15,6 +15,9 @@ FIXTURE_ROOT = Path(__file__).parent / "fixtures"
 BROADCAST_OUTPUT = (
     FIXTURE_ROOT / "productSntpBroadcastDisabled.txt"
 ).read_text(encoding="utf-8")
+LEGACY_BROADCAST_OUTPUT = BROADCAST_OUTPUT.replace(
+    "Receive timeout threshold", "Receive timeout"
+)
 UNICAST_OUTPUT = (FIXTURE_ROOT / "productSntpDisabled.txt").read_text(
     encoding="utf-8"
 )
@@ -127,11 +130,29 @@ class DisplayConsole:
 
 
 class DisplayRegressionTests(unittest.TestCase):
+    def test_legacy_broadcast_timeout_has_same_status(self):
+        """旧版字段必须可读，避免广播场景在状态解析阶段中断。"""
+        status_data = parse_sntp_status(LEGACY_BROADCAST_OUTPUT)
+        self.assertEqual(status_data["receive_timeout_seconds"], 96)
+        self.assertEqual(status_data, parse_sntp_status(BROADCAST_OUTPUT))
+
+    def test_broadcast_timeout_aliases_cannot_coexist(self):
+        """补足同名重复检查，禁止新旧名称并存时静默选择一个值。"""
+        for legacy_seconds in (96, 3):
+            with self.subTest(legacy_seconds=legacy_seconds):
+                output_text = (
+                    BROADCAST_OUTPUT
+                    + f"\nReceive timeout: {legacy_seconds}(S)\n"
+                )
+                with self.assertRaisesRegex(ValueError, "Receive timeout"):
+                    parse_sntp_status(output_text)
+
     def test_mode_specific_required_fields_remain_strict(self):
         for output_text, field_name in (
             (UNICAST_OUTPUT, "Unicast Poll Interval"),
             (UNICAST_OUTPUT, "delta"),
             (BROADCAST_OUTPUT, "Receive timeout threshold"),
+            (LEGACY_BROADCAST_OUTPUT, "Receive timeout"),
         ):
             field_line = next(
                 line_text

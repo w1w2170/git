@@ -135,8 +135,15 @@ def parse_sntp_status(output_text) -> SntpStatus:
         else:
             status_data["reason"] = None
     if status_data["mode"] == "broadcast":
+        # 兼容旧版字段名和新版增加 threshold 的格式。
+        timeout_text = _match_one(
+            output_text,
+            r"^[ \t]*Receive timeout(?: threshold)?"
+            r"[ \t]*:[ \t]*([^\n]+)$",
+            "Receive timeout threshold / Receive timeout",
+        )
         status_data["receive_timeout_seconds"] = int(
-            _field(output_text, "Receive timeout threshold").split("(")[0]
+            timeout_text.split("(")[0]
         )
     return status_data
 
