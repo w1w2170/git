@@ -5,3 +5,15 @@ extend-exclude = ["results", "captures"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W"]
+
+# 本项目不是可安装的 Python 包：入口由 runTests.cmd 以 `-m` 方式调用，
+# 因此只声明元数据与解释器要求，不做构建配置。
+[project]
+name = "switch-testbench"
+version = "0.1.0"
+description = "中科交换机自动化测试台（Robot Framework 黑盒测试）"
+requires-python = ">=3.12"
+dependencies = [
+    "robotframework==7.5",
+    "pyserial==3.5",
+]

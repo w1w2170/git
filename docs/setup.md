@@ -4,7 +4,7 @@
 
 ## 安装 Python
 
-未安装 Python 时，下载 [Python 3.12 Windows 安装程序](https://www.python.org/downloads/release/python-31210/)。安装时勾选 **Add python.exe to PATH**，保留 **pip** 和 **tcl/tk and IDLE**，安装完成后重新打开终端。已有 Python 3.12 可跳过此步。
+未安装 Python 时，下载 [Python 3.12 Windows 安装程序](https://www.python.org/downloads/release/python-31210/)（3.12 为最低版本，更高版本同样可用，当前在 3.14.10 上验证）。安装时勾选 **Add python.exe to PATH**，保留 **pip** 和 **tcl/tk and IDLE**，安装完成后重新打开终端。已有 Python 3.12 及以上可跳过此步。
 
 ## 安装依赖
 
@@ -14,7 +14,7 @@ python -m pip install -r requirements/base.txt
 python -m robot --version
 ```
 
-Python 版本应为 `3.12.x`，依赖版本以 [requirements/base.txt](../requirements/base.txt) 为准。安装依赖和运行测试应使用同一个 `python`。
+Python 版本应为 `3.12.x` 或更高（低于 3.12 时菜单入口会直接报错退出），依赖版本以 [requirements/base.txt](../requirements/base.txt) 为准。安装依赖和运行测试应使用同一个 `python`。
 
 ## 准备本地设备配置
 
@@ -24,9 +24,9 @@ Python 版本应为 `3.12.x`，依赖版本以 [requirements/base.txt](../requir
 Copy-Item config/lab_example.py config/lab_local.py
 ```
 
-按现场情况填写 `config/lab_local.py`。准备 Console 线及对应 USB 串口驱动，串口编号可在设备管理器中查看；固定串口参数为 115200 / UTF-8。各专项的环境要求见[用例规范](cases/)。
+按现场情况填写 `config/lab_local.py`。准备 Console 线及对应 USB 串口驱动，串口编号可在设备管理器中查看；固定串口参数为 115200 / UTF-8。各专项的环境要求见[SNTP 用例规范](cases/SNTP.md)。
 
-串口登录使用仓库统一凭据，个人现场配置和原始运行结果不提交仓库，具体规则见[本地数据](../CONTRIBUTING.md#本地数据)。
+串口登录使用仓库统一凭据，个人现场配置和原始运行结果不提交仓库，具体规则见[本地数据](../CONTRIBUTING.md#本地数据)。该凭据文件为实验室共享，仅限实验网段使用；仓库对外提供或人员变动时应先轮换密码。
 
 ## 硬件回归
 

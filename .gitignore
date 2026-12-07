@@ -15,6 +15,8 @@ config/*
 # 实际执行结果；经整理的共享示例单独放在 examples/reports 中
 results/
 captures/
+tmp/
+.playwright-mcp/
 output.xml
 log.html
 report.html

@@ -4,7 +4,7 @@
 
 ## 目录与调用方向
 
-硬件执行方向：`runTests.cmd → execution/entry.py → menu.py → runner.py → Robot → 专项场景 → 设备／协议工具`。
+硬件执行方向：`runTests.cmd → libraries.execution.entry → menu.py → runner.py → Robot → 专项场景 → 设备／协议工具`。
 
 | 位置 | 职责 | 维护边界 |
 | --- | --- | --- |
