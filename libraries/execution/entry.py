@@ -10,9 +10,21 @@ from ctypes import wintypes
 from libraries.device.settings import PROJECT_ROOT
 from libraries.errors import EnvironmentSetupError
 
+MINIMUM_PYTHON = (3, 12)
+
 
 def is_administrator():
     return os.name == "nt" and bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+def check_python_version():
+    """依赖与文档都以 3.12 为最低版本，低于它直接拒绝启动。"""
+    if sys.version_info < MINIMUM_PYTHON:
+        current = ".".join(str(part) for part in sys.version_info[:3])
+        raise EnvironmentSetupError(
+            f"需要 Python {MINIMUM_PYTHON[0]}.{MINIMUM_PYTHON[1]} 或更高版本，"
+            f"当前为 {current}。"
+        )
 
 
 def elevate_launcher():
@@ -47,6 +59,16 @@ def elevate_launcher():
         )
 
 
+def final_exit_code(completion):
+    """把本轮收尾结论转成进程退出码，供 runTests.cmd 与 CI 判断。"""
+    if not completion:
+        return 0
+    exit_code = int(completion.get("exit_code") or 0)
+    if exit_code == 0 and not completion.get("success", True):
+        return 1
+    return exit_code
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=(
@@ -58,14 +80,14 @@ def main():
     try:
         if os.name != "nt":
             raise EnvironmentSetupError("当前硬件启动菜单仅支持 Windows。")
+        check_python_version()
         if not is_administrator():
             elevate_launcher()
             return 0
         os.chdir(PROJECT_ROOT)
         from libraries.execution.menu import open_launcher
 
-        open_launcher()
-        return 0
+        return final_exit_code(open_launcher())
     except Exception as error:
         print(
             f"测试入口启动失败：{error}\n"

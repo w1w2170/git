@@ -121,7 +121,9 @@ class ConsoleCredentialTests(unittest.TestCase):
             ("login:", "Password:", "switch#", "fixturePassword\nswitch#")
         )
 
-        def receive(deadline, allow_login=False, command_text=None):
+        def receive(
+            deadline, allow_login=False, command_text=None, initial_bytes=b""
+        ):
             output_text = next(responses)
             if output_text.endswith("switch#"):
                 console.current_prompt = parse_prompt("switch#")

@@ -29,6 +29,7 @@ class TestLauncher:
         self.stop_event = threading.Event()
         self.running = False
         self.output_root = None
+        self.completion = None
         self.worker_thread = None
         self.window.title("中科交换机自动化测试")
         if os.name == "nt":
@@ -257,6 +258,7 @@ class TestLauncher:
             return
         self.running = True
         self.output_root = None
+        self.completion = None
         self.stop_event = threading.Event()
         self.counts_text.set("")
         self.stage_text.set("正在检查环境…")
@@ -284,21 +286,20 @@ class TestLauncher:
 
         def execute():
             try:
-                run_selected(
+                self.completion = run_selected(
                     self.entries,
                     selected_ids,
                     self.events.put,
                     self.stop_event,
                 )
             except Exception as error:
-                self.events.put(
-                    dict(
-                        kind="runEnded",
-                        exit_code=255,
-                        outcome="launcherFailure",
-                        message=str(error),
-                    )
+                self.completion = dict(
+                    kind="runEnded",
+                    exit_code=255,
+                    outcome="launcherFailure",
+                    message=str(error),
                 )
+                self.events.put(self.completion)
 
         self.worker_thread = threading.Thread(
             target=execute, name="HardwareTests", daemon=False
@@ -475,11 +476,13 @@ class TestLauncher:
 
 def open_launcher():
     window = tk.Tk()
+    launcher = None
     try:
-        TestLauncher(window)
+        launcher = TestLauncher(window)
         window.mainloop()
     finally:
         try:
             window.destroy()
         except tk.TclError:
             pass
+    return None if launcher is None else launcher.completion

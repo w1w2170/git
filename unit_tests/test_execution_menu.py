@@ -127,3 +127,21 @@ class MenuTests(unittest.TestCase):
             "失败",
         )
         self.assertIn("通过 0，失败 1", self.launcher.counts_text.get())
+
+
+class LauncherReturnTests(unittest.TestCase):
+    """保护菜单把收尾结论交回入口，供 runTests.cmd 判断退出码。"""
+
+    def test_open_launcher_returns_last_completion(self):
+        from unittest.mock import Mock, patch
+
+        completion = {"exit_code": 1, "success": False}
+        launcher = Mock(completion=completion)
+        with patch("libraries.execution.menu.tk.Tk") as tk_type:
+            tk_type.return_value = Mock()
+            with patch(
+                "libraries.execution.menu.TestLauncher", return_value=launcher
+            ):
+                from libraries.execution.menu import open_launcher
+
+                self.assertIs(open_launcher(), completion)

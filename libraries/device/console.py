@@ -92,6 +92,51 @@ class SwitchConsole:
         )
         return self.partial_output
 
+    @staticmethod
+    def _echo_end(output_text, command_text):
+        """返回命令回显行之后的偏移；没有回显时返回 0。"""
+        if not command_text:
+            return 0
+        position = output_text.find(command_text)
+        if position < 0:
+            return 0
+        line_end = output_text.find("\n", position)
+        return 0 if line_end < 0 else line_end + 1
+
+    def _drain_pending(self, settle_seconds=0.15, limit_seconds=0.5):
+        """发送前取走滞留的旧输出，交给本次命令作为前置上下文。
+
+        旧输出里可能还有上一条命令的迟到回显；把它当作本次应答的开头
+        会误判命令已完成，所以只归档不丢弃。
+        """
+        stop_at = time.monotonic() + limit_seconds
+        quiet_at = time.monotonic() + settle_seconds
+        pending = bytearray()
+        while time.monotonic() < stop_at:
+            waiting = self.connection.in_waiting or 0
+            if not isinstance(waiting, int):
+                waiting = 0
+            if waiting:
+                chunk = self.connection.read(waiting)
+                if isinstance(chunk, (bytes, bytearray)):
+                    pending.extend(chunk)
+                quiet_at = time.monotonic() + settle_seconds
+                continue
+            if time.monotonic() >= quiet_at:
+                break
+            time.sleep(0.01)
+        return bytes(pending)
+
+    def _prompt_ready(self, parsed_prompt, output_text, command_text):
+        """提示符只有在本次命令回显之后出现，才算本次命令结束。
+
+        从 debug 视图切回执行视图时提示符名称会变化，因此只校验
+        先后顺序，不比对提示符内容。
+        """
+        if command_text is None:
+            return True
+        return self._echo_end(output_text, command_text) > 0
+
     def _restore_error_prompt(self, deadline, received_bytes):
         """空行恢复复用原截止时间，迟到回显继续归属当前命令。"""
         recovery_start = len(received_bytes)
@@ -121,9 +166,15 @@ class SwitchConsole:
                 self.prompt_recovery = "failed"
                 self.prompt_recovery_failed = True
 
-    def _receive(self, deadline, allow_login=False, command_text=None):
+    def _receive(
+        self, deadline, allow_login=False, command_text=None, initial_bytes=b""
+    ):
         self.partial_output = ""
-        received_bytes = bytearray()
+        received_bytes = bytearray(initial_bytes)
+        if received_bytes:
+            self.partial_output = clean_console_text(
+                received_bytes.decode(self.encoding, errors="replace")
+            )
         last_page_count = 0
         error_seen = False
         while time.monotonic() < deadline:
@@ -140,9 +191,12 @@ class SwitchConsole:
             # 只检查已换行的完整行，避免将 InvalidSmacPktRx 的分批前缀
             # Invalid 锁存为设备错误。
             complete_lines = output_text.rpartition("\n")[0]
-            error_seen = error_seen or (
+            checked_text = complete_lines[
+                self._echo_end(complete_lines, command_text) :
+            ]
+            error_seen = error_seen or bool(
                 command_text is not None
-                and bool(ERROR_EXPRESSION.search(complete_lines))
+                and ERROR_EXPRESSION.search(checked_text)
             )
             if error_seen:
                 parsed_prompt = _error_prompt(last_line, command_text)
@@ -150,7 +204,9 @@ class SwitchConsole:
                     return self._restore_error_prompt(deadline, received_bytes)
                 continue
             parsed_prompt = parse_prompt(last_line)
-            if parsed_prompt:
+            if parsed_prompt and self._prompt_ready(
+                parsed_prompt, output_text, command_text
+            ):
                 self.current_prompt = parsed_prompt
                 return output_text
         if error_seen:
@@ -216,14 +272,19 @@ class SwitchConsole:
             command_error = None
             try:
                 # Ctrl+U 清空 CLI 报错后保留的编辑行。
+                pending_bytes = self._drain_pending()
                 self.connection.write(
                     b"\x15" + command_text.encode(self.encoding) + b"\r"
                 )
                 output_text = self._receive(
                     started_at + (timeout_seconds or self.timeout_seconds),
                     command_text=command_text,
+                    initial_bytes=pending_bytes,
                 )
-                if not expect_error and ERROR_EXPRESSION.search(output_text):
+                response_text = output_text[
+                    self._echo_end(output_text, command_text) :
+                ]
+                if not expect_error and ERROR_EXPRESSION.search(response_text):
                     raise DeviceCommandError(
                         f"设备拒绝命令：{self.redact(command_text)}"
                     )

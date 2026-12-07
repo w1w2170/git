@@ -21,6 +21,7 @@ from libraries.sntp.product import (
     restore_commands,
     snapshot_configuration,
 )
+from libraries.sntp.rig import PROBE_MAX_ATTEMPTS
 from libraries.sntp.scenarios import ScenarioRig
 from libraries.sntp.server_access import (
     parse_ip_interfaces,
@@ -359,7 +360,8 @@ class ServerAccessTests(unittest.TestCase):
         with patch("libraries.sntp.rig.time.sleep"):
             with self.assertRaisesRegex(AssertionError, "未在"):
                 rig.run_scenario("TC-13", "server:mode:0")
-        self.assertEqual(probe_socket.sendto.call_count, 1)
+        # 探针现在会在截止时间内重发，未应答时用满全部尝试次数。
+        self.assertEqual(probe_socket.sendto.call_count, PROBE_MAX_ATTEMPTS)
         self.assertFalse(rig.server_access["verified"])
         self.assertFalse(self.events(rig, "serverReadiness")[-1]["passed"])
 
@@ -380,6 +382,7 @@ class ServerAccessTests(unittest.TestCase):
             rig.verify_server_ready()
         with self.assertRaisesRegex(EnvironmentSetupError, "合法应答基线"):
             rig.probe(expected_reply=False)
+        # 收到应答即停止重发，因此只发送一次。
         self.assertEqual(probe_socket.sendto.call_count, 1)
 
     def test_switches_and_rejected_packet_require_positive_control(self):

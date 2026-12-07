@@ -249,3 +249,79 @@ class ConsoleEditingTests(unittest.TestCase):
         console.execute("sntp client request-interval 0", expect_error=True)
         output_text = console.query("show sntp")
         self.assertIn("[SNTP Client] disable", output_text)
+
+
+class ConsoleOrderingTests(unittest.TestCase):
+    """保护滞留回显与提示符导致的提前完成和命令串扰。"""
+
+    class ScriptedConnection:
+        def __init__(self, responses, stale=""):
+            self.pending = bytearray(stale.encode("ascii"))
+            self.responses = responses
+
+        @property
+        def in_waiting(self):
+            return len(self.pending)
+
+        def write(self, payload):
+            text = payload.decode("ascii").replace("\x15", "")
+            command_text = text.split("\r")[0]
+            if command_text:
+                self.pending.extend(
+                    self.responses[command_text].encode("ascii")
+                )
+
+        def read(self, size):
+            returned_bytes = bytes(self.pending[:size])
+            del self.pending[:size]
+            return returned_bytes
+
+    def make_console(self, responses, stale):
+        credentials_patch = patch(
+            "libraries.device.console.read_credentials", return_value=("", "")
+        )
+        credentials_patch.start()
+        self.addCleanup(credentials_patch.stop)
+        console = SwitchConsole("unused")
+        console.connection = self.ScriptedConnection(responses, stale)
+        console.current_prompt = parse_prompt("ROOT#")
+        return console
+
+    def test_stale_prompt_does_not_end_the_next_command(self):
+        console = self.make_console(
+            {"show version": "show version\nversion data\nROOT#"},
+            stale="ROOT#\r\n",
+        )
+        output_text = console.execute("show version")
+        self.assertIn("version data", output_text)
+
+    def test_stale_error_text_is_kept_but_not_treated_as_device_error(self):
+        console = self.make_console(
+            {"show version": "show version\nversion data\nROOT#"},
+            stale="Syntax error: Illegal parameter\r\nROOT#\r\n",
+        )
+        output_text = console.execute("show version")
+        self.assertIn("version data", output_text)
+        self.assertIn("Syntax error", output_text)
+
+
+class ConsolePromptOrderingTests(unittest.TestCase):
+    """提示符只在本次命令回显之后出现才算本次命令结束。"""
+
+    def test_prompt_before_echo_keeps_waiting(self):
+        console = SwitchConsole("unused")
+        console.current_prompt = parse_prompt("ROOT#")
+        self.assertFalse(
+            console._prompt_ready(
+                parse_prompt("ROOT#"),
+                "ROOT#\r\n",
+                "show version",
+            )
+        )
+        self.assertTrue(
+            console._prompt_ready(
+                parse_prompt("ROOT#"),
+                "show version\r\nROOT#\r\n",
+                "show version",
+            )
+        )

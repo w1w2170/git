@@ -47,6 +47,9 @@ from protocols.sntp.server import SntpSource
 
 logger = logging.getLogger(__name__)
 
+PROBE_RETRY_INTERVAL_SECONDS = 0.4
+PROBE_MAX_ATTEMPTS = 4
+
 
 class HardwareRig:
     def __init__(self, settings, output_directory):
@@ -345,6 +348,14 @@ class HardwareRig:
                     ),
                 )
 
+    def _evaluate_predicate(self, predicate, remaining_seconds, description):
+        """单次串口抖动不应中止整段等待，超时仍由外层统一判定。"""
+        try:
+            return predicate(remaining_seconds)
+        except (CommunicationError, TimeoutError) as error:
+            self.log_stage("等待重试", description + "：" + str(error))
+            return None
+
     def wait(
         self, predicate, timeout_seconds, description, interval_seconds=0.2
     ):
@@ -357,7 +368,9 @@ class HardwareRig:
                 raise WaitTimeoutError(
                     f"等待超时（上限 {timeout_seconds:g} 秒）：{description}"
                 )
-            result = predicate(remaining_seconds)
+            result = self._evaluate_predicate(
+                predicate, remaining_seconds, description
+            )
             if result:
                 return result
             time.sleep(
@@ -652,6 +665,25 @@ class HardwareRig:
         finally:
             self.recorder(evidence)
 
+    def _receive_probe(
+        self, probe_socket, raw_request, peer, started_at, timeout_seconds
+    ):
+        """UDP 丢包时重发；重发只改变收发次数，不改变证据结构。"""
+        deadline = started_at + timeout_seconds
+        for _attempt in range(PROBE_MAX_ATTEMPTS):
+            remaining_seconds = deadline - time.monotonic()
+            if remaining_seconds <= 0:
+                break
+            probe_socket.settimeout(
+                min(PROBE_RETRY_INTERVAL_SECONDS, remaining_seconds)
+            )
+            probe_socket.sendto(raw_request, peer)
+            try:
+                return probe_socket.recvfrom(65535)
+            except (socket.timeout, ConnectionResetError):
+                continue
+        raise socket.timeout("探针在截止时间内未收到响应。")
+
     def probe(
         self,
         packet=None,
@@ -692,8 +724,7 @@ class HardwareRig:
                     raise EnvironmentSetupError(
                         "探针实际绑定源地址与检查值不符。"
                     )
-                probe_socket.settimeout(timeout_seconds)
-                probe_socket.sendto(raw_request, peer)
+                probe_socket.settimeout(PROBE_RETRY_INTERVAL_SECONDS)
             except OSError as error:
                 raise EnvironmentSetupError(
                     f"服务端探针绑定或发送失败：{error}"
@@ -708,8 +739,16 @@ class HardwareRig:
                 )
             )
             try:
-                raw_reply, reply_peer = probe_socket.recvfrom(65535)
+                raw_reply, reply_peer = self._receive_probe(
+                    probe_socket,
+                    raw_request,
+                    peer,
+                    started_at,
+                    timeout_seconds,
+                )
             except (socket.timeout, ConnectionResetError):
+                raw_reply = None
+            if raw_reply is None:
                 remaining_seconds = timeout_seconds - (
                     time.monotonic() - started_at
                 )

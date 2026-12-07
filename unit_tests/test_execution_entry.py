@@ -8,7 +8,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from libraries.execution.entry import elevate_launcher
+from libraries.errors import EnvironmentSetupError
+from libraries.execution.entry import (
+    check_python_version,
+    elevate_launcher,
+    final_exit_code,
+)
 
 
 class ElevationTests(unittest.TestCase):
@@ -72,3 +77,34 @@ class StartupFileTests(unittest.TestCase):
             self.assertIn(
                 "-X utf8 -m libraries.execution.entry", result.stdout
             )
+
+
+class ExitCodeTests(unittest.TestCase):
+    """保护 runTests.cmd 与 CI 能拿到本轮真实结论。"""
+
+    def test_completion_exit_code_is_propagated(self):
+        self.assertEqual(
+            final_exit_code({"exit_code": 203, "success": False}), 203
+        )
+
+    def test_no_run_returns_zero(self):
+        self.assertEqual(final_exit_code(None), 0)
+
+    def test_unsuccessful_run_never_exits_zero(self):
+        self.assertEqual(
+            final_exit_code({"exit_code": 0, "success": False}), 1
+        )
+
+    def test_successful_run_keeps_zero(self):
+        self.assertEqual(final_exit_code({"exit_code": 0, "success": True}), 0)
+
+
+class PythonVersionTests(unittest.TestCase):
+    def test_older_python_is_rejected(self):
+        with patch("libraries.execution.entry.sys.version_info", (3, 11, 9)):
+            with self.assertRaisesRegex(EnvironmentSetupError, "3.12"):
+                check_python_version()
+
+    def test_minimum_python_is_accepted(self):
+        with patch("libraries.execution.entry.sys.version_info", (3, 12, 0)):
+            check_python_version()

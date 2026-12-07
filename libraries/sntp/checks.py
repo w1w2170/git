@@ -9,10 +9,15 @@ def require(condition, message):
 
 
 def check_clock_window(clock_data, before_utc, after_utc, tolerance_seconds):
+    """设备时钟须落在查询窗口内并计入整秒截断。
+
+    设备只显示整秒且向下截断，所以显示值最多比真实时钟慢 1 秒；
+    上界不能额外放宽 1 秒，否则快 1 秒以上的设备也会被判通过。
+    """
     require(
         before_utc - 1 - tolerance_seconds
         <= clock_data["utc_seconds"]
-        <= after_utc + 1 + tolerance_seconds,
+        <= after_utc + tolerance_seconds,
         "设备时钟未跟随当前测试时间源（已考虑整秒显示和查询窗口）。",
     )
 
